@@ -9,6 +9,8 @@ proxies the Proxmox API.
 - **Cluster Status** — cluster name, quorum status, node count, and member list.
 - **Nodes** — per-node CPU / memory / disk usage, refreshed every 5 seconds.
 - **VM Manager** — list VMs per node with one-tap Start/Stop controls.
+- **Containers** — list LXC containers per node with the same controls. The container that runs the
+  dashboard (CT 120) is protected and cannot be stopped from it.
 
 ## Requirements
 
@@ -46,6 +48,13 @@ npm run build   # builds the React app into ./build
 npm start        # serves the built app + API from a single Express process on $PORT
 ```
 
+## Tests
+
+```bash
+npm test              # frontend tests
+npm run test:server   # API tests, run against a stubbed Proxmox client
+```
+
 ## Docker
 
 ```bash
@@ -67,6 +76,12 @@ The container serves the full app (frontend + API) on port 5000.
 | GET    | `/api/nodes/:node/qemu/:vmid/status`          | Current status of a VM            |
 | POST   | `/api/nodes/:node/qemu/:vmid/start`           | Start a VM                        |
 | POST   | `/api/nodes/:node/qemu/:vmid/stop`            | Stop a VM                         |
+| GET    | `/api/nodes/:node/lxc`                       | List containers on a node         |
+| POST   | `/api/nodes/:node/lxc/:vmid/start`            | Start a container                 |
+| POST   | `/api/nodes/:node/lxc/:vmid/stop`             | Stop a container (403 for CT 120) |
+
+Failed requests return `{ "error": ... }` with the status reported by Proxmox, or 500 when Proxmox
+cannot be reached. A malformed `:node` or `:vmid` returns 400.
 
 ## Notes
 

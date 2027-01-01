@@ -2,6 +2,14 @@ import React from 'react';
 import NodesList from './NodesList';
 import VMManager from './VMManager';
 import ContainerManager from './ContainerManager';
+
+/**
+ * External monitor view: metrics, VMs and containers of the selected node.
+ *
+ * @param {object} props - Component props.
+ * @param {string | null} props.nodeName - Node to display, or null to prompt for a selection.
+ * @returns {React.ReactElement} The dashboard.
+ */
 function DetailedDashboard({ nodeName }) {
   return (
     <div className="detailed-dashboard">
@@ -18,8 +26,9 @@ function DetailedDashboard({ nodeName }) {
           <section className="dashboard-panel">
             <VMManager nodeName={nodeName} />
           </section>
+          <section className="dashboard-panel">
             <ContainerManager nodeName={nodeName} />
-          <section className="container-panel"></section>
+          </section>
         </main>
       ) : (
         <div className="state-message">Select a node on the touch control panel.</div>

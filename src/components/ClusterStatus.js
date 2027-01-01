@@ -1,36 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { fetchClusterStatus } from '../api/proxmoxApi';
+import usePolledResource from '../hooks/usePolledResource';
 
+const REFRESH_INTERVAL_MS = 10000;
+
+/**
+ * Shows the cluster name, quorum state and member nodes, refreshed periodically.
+ *
+ * @returns {React.ReactElement} The cluster overview, or a loading or error message.
+ */
 function ClusterStatus() {
-  const [items, setItems] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchStatus() {
-      try {
-        const res = await fetch('/api/cluster/status');
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const data = await res.json();
-        if (!cancelled) {
-          setItems(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 10000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  const {
+    data: statusItems,
+    error,
+    loading,
+  } = usePolledResource(fetchClusterStatus, REFRESH_INTERVAL_MS);
 
   if (loading) {
     return (
@@ -45,9 +29,9 @@ function ClusterStatus() {
     return <div className="state-message error">Failed to load cluster status: {error}</div>;
   }
 
-  const cluster = items.find((item) => item.type === 'cluster');
-  const nodes = items.filter((item) => item.type === 'node');
-  const onlineCount = nodes.filter((n) => n.online).length;
+  const cluster = statusItems.find(item => item.type === 'cluster');
+  const nodes = statusItems.filter(item => item.type === 'node');
+  const onlineCount = nodes.filter(node => node.online).length;
 
   return (
     <div className="fade-in">
@@ -72,7 +56,9 @@ function ClusterStatus() {
       <div className="card">
         <div className="card-header">
           <span className="card-title">Quorum Status</span>
-          <span className={`badge ${cluster && cluster.quorate ? 'badge-online' : 'badge-offline'}`}>
+          <span
+            className={`badge ${cluster && cluster.quorate ? 'badge-online' : 'badge-offline'}`}
+          >
             {cluster && cluster.quorate ? 'Quorum OK' : 'No Quorum'}
           </span>
         </div>
@@ -87,7 +73,7 @@ function ClusterStatus() {
         Members
       </h2>
       <div className="member-list">
-        {nodes.map((node) => (
+        {nodes.map(node => (
           <div className="member-row" key={node.id || node.name}>
             <div>
               <div className="member-name">{node.name}</div>

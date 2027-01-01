@@ -1,34 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { fetchNodes } from '../api/proxmoxApi';
+import usePolledResource from '../hooks/usePolledResource';
+import { formatBytes, formatUptime } from '../utils/formatters';
 
-function formatBytes(bytes) {
-  if (!bytes && bytes !== 0) return '—';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value.toFixed(1)} ${units[unitIndex]}`;
-}
+const REFRESH_INTERVAL_MS = 5000;
+const WARNING_THRESHOLD_PERCENT = 70;
+const DANGER_THRESHOLD_PERCENT = 90;
 
-function formatUptime(seconds) {
-  if (!seconds) return '—';
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  if (days > 0) return `${days}d ${hours}h`;
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return `${hours}h ${minutes}m`;
-}
-
-function barClass(pct) {
-  if (pct >= 90) return 'danger';
-  if (pct >= 70) return 'warn';
+/**
+ * Chooses the CSS modifier that colors a metric bar by how full it is.
+ *
+ * @param {number} percent - Usage between 0 and 100.
+ * @returns {string} Modifier class, or an empty string for normal usage.
+ */
+function getBarClassName(percent) {
+  if (percent >= DANGER_THRESHOLD_PERCENT) return 'danger';
+  if (percent >= WARNING_THRESHOLD_PERCENT) return 'warn';
   return '';
 }
 
-function MetricBar({ label, pct, detail }) {
-  const clamped = Math.min(100, Math.max(0, pct || 0));
+/**
+ * Shows a labelled usage bar.
+ *
+ * @param {object} props - Component props.
+ * @param {string} props.label - Name of the metric.
+ * @param {number} props.percent - Usage percentage; values outside 0 to 100 are clamped.
+ * @param {string} props.detail - Text describing the exact usage.
+ * @returns {React.ReactElement} The metric row.
+ */
+function MetricBar({ label, percent, detail }) {
+  const clampedPercent = Math.min(100, Math.max(0, percent || 0));
   return (
     <div className="metric-row">
       <div className="metric-label-row">
@@ -37,46 +38,23 @@ function MetricBar({ label, pct, detail }) {
       </div>
       <div className="metric-bar-track">
         <div
-          className={`metric-bar-fill ${barClass(clamped)}`}
-          style={{ width: `${clamped}%` }}
+          className={`metric-bar-fill ${getBarClassName(clampedPercent)}`}
+          style={{ width: `${clampedPercent}%` }}
         />
       </div>
     </div>
   );
 }
 
-// When nodeName is given, only that node is shown.
+/**
+ * Shows CPU, memory and disk usage per node, refreshed periodically.
+ *
+ * @param {object} props - Component props.
+ * @param {string} [props.nodeName] - Only show this node; omit it to show every node.
+ * @returns {React.ReactElement} The node list, or a loading or error message.
+ */
 function NodesList({ nodeName }) {
-  const [nodes, setNodes] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchNodes() {
-      try {
-        const res = await fetch('/api/nodes');
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const data = await res.json();
-        if (!cancelled) {
-          setNodes(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    fetchNodes();
-    const interval = setInterval(fetchNodes, 5000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  const { data: nodes, error, loading } = usePolledResource(fetchNodes, REFRESH_INTERVAL_MS);
 
   if (loading) {
     return (
@@ -91,7 +69,7 @@ function NodesList({ nodeName }) {
     return <div className="state-message error">Failed to load nodes: {error}</div>;
   }
 
-  const visibleNodes = nodeName ? nodes.filter((n) => n.node === nodeName) : nodes;
+  const visibleNodes = nodeName ? nodes.filter((node) => node.node === nodeName) : nodes;
 
   return (
     <div className="fade-in">
@@ -106,11 +84,11 @@ function NodesList({ nodeName }) {
         )}
         {visibleNodes
           .slice()
-          .sort((a, b) => a.node.localeCompare(b.node))
+          .sort((first, second) => first.node.localeCompare(second.node))
           .map((node) => {
-            const cpuPct = (node.cpu || 0) * 100;
-            const memPct = node.maxmem ? (node.mem / node.maxmem) * 100 : 0;
-            const diskPct = node.maxdisk ? (node.disk / node.maxdisk) * 100 : 0;
+            const cpuPercent = (node.cpu || 0) * 100;
+            const memoryPercent = node.maxmem ? (node.mem / node.maxmem) * 100 : 0;
+            const diskPercent = node.maxdisk ? (node.disk / node.maxdisk) * 100 : 0;
             const isOnline = node.status === 'online';
 
             return (
@@ -127,17 +105,17 @@ function NodesList({ nodeName }) {
 
                 <MetricBar
                   label="CPU"
-                  pct={cpuPct}
-                  detail={`${cpuPct.toFixed(0)}% of ${node.maxcpu || '?'} cores`}
+                  percent={cpuPercent}
+                  detail={`${cpuPercent.toFixed(0)}% of ${node.maxcpu || '?'} cores`}
                 />
                 <MetricBar
                   label="Memory"
-                  pct={memPct}
+                  percent={memoryPercent}
                   detail={`${formatBytes(node.mem)} / ${formatBytes(node.maxmem)}`}
                 />
                 <MetricBar
                   label="Disk"
-                  pct={diskPct}
+                  percent={diskPercent}
                   detail={`${formatBytes(node.disk)} / ${formatBytes(node.maxdisk)}`}
                 />
               </div>

@@ -1,43 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Server } from 'lucide-react';
+import { fetchNodes } from '../api/proxmoxApi';
+import usePolledResource from '../hooks/usePolledResource';
 
+const REFRESH_INTERVAL_MS = 5000;
+
+/**
+ * Touch screen view: one large button per node, with a live status dot.
+ *
+ * The last known nodes stay usable when a refresh fails, so the error is only displayed when
+ * there is nothing else to show.
+ *
+ * @param {object} props - Component props.
+ * @param {string | null} props.selectedNode - Name of the currently selected node, if any.
+ * @param {(nodeName: string) => void} props.onSelectNode - Called with the name of a tapped node.
+ * @returns {React.ReactElement} The control panel.
+ */
 function ControlPanel({ selectedNode, onSelectNode }) {
-  const [nodes, setNodes] = useState(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchNodes() {
-      try {
-        const res = await fetch('/api/nodes');
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const data = await res.json();
-        if (!cancelled) {
-          setNodes(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err.message);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    fetchNodes();
-    // Keep the status dots current.
-    const interval = setInterval(fetchNodes, 5000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, []);
+  const { data: nodes, error, loading } = usePolledResource(fetchNodes, REFRESH_INTERVAL_MS);
 
   return (
     <div className="control-panel">
-
-
       <main className="control-panel-content">
         {loading && (
           <div className="state-message">
@@ -54,8 +37,8 @@ function ControlPanel({ selectedNode, onSelectNode }) {
           <div className="node-grid fade-in">
             {nodes
               .slice()
-              .sort((a, b) => a.node.localeCompare(b.node))
-              .map((node) => {
+              .sort((first, second) => first.node.localeCompare(second.node))
+              .map(node => {
                 const isOnline = node.status === 'online';
                 const isSelected = node.node === selectedNode;
 
